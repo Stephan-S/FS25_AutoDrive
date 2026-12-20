@@ -148,6 +148,7 @@ function PathFinderModule:reset()
         }
         self.minTurnRadius = AutoDrive.getDriverRadius(self.vehicle)
         self.dubinsDone = false
+        self.usedDubins = false
         self.dubinsCount = 0
         self.isNewPF = true
         self.pathFinderTime = 3
@@ -425,6 +426,7 @@ function PathFinderModule:startPathPlanningTo(targetPoint, targetVector)
     self.grid[gridKey] = self.startCell
 
     self.smoothStep = 0
+    self.usedDubins = false
     self.smoothDone = false
     self.target = {x = targetX, z = targetZ}
 
@@ -577,6 +579,7 @@ function PathFinderModule:autoRestart()
 
     self:determineBlockedCells(self.targetCell)
     self.smoothStep = 0
+    self.usedDubins = false
     self.smoothDone = false
     self.completelyBlocked = false
     -- self.targetBlocked = false   --> always false TODO: how to use this ?
@@ -686,7 +689,8 @@ function PathFinderModule:update(dt)
         end
     end
     if self.isFinished then
-        if self.dubinsDone then
+        if self.usedDubins then
+            -- only a Dubins path is final as it is; an A* path still has to be turned into wayPoints
             self.smoothDone = true
         end
         if not self.smoothDone then
@@ -815,6 +819,7 @@ function PathFinderModule:update(dt)
                     )
                     if dubinsPath then
                         self.dubinsDone = true
+                        self.usedDubins = true
                         self.wayPoints = dubinsPath
                         self:appendWayPointsNew()
                         self.isFinished = true
