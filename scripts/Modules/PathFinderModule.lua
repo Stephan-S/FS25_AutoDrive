@@ -1806,10 +1806,12 @@ function PathFinderModule:createWayPoints()
             --)
         end
 
-        -- See comment above
+        -- See comment above. Nodes with an id are real road network nodes, never flag them
         if not self.goingToNetwork then
             for i = 1, #self.wayPoints, 1 do
-                self.wayPoints[i].isPathFinderPoint = true
+                if self.wayPoints[i].id == nil then
+                    self.wayPoints[i].isPathFinderPoint = true
+                end
             end
         end
     end
@@ -2841,10 +2843,12 @@ function PathFinderModule:appendWayPointsNew()
         self.smoothStep = 3
     end
 
-    -- See comment above
+    -- See comment above. Nodes with an id are real road network nodes, never flag them
     if not self.goingToNetwork then
         for i = 1, #self.wayPoints, 1 do
-            self.wayPoints[i].isPathFinderPoint = true
+            if self.wayPoints[i].id == nil then
+                self.wayPoints[i].isPathFinderPoint = true
+            end
         end
     end
 end
