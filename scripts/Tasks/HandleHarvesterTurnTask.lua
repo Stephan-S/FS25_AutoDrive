@@ -86,7 +86,7 @@ function HandleHarvesterTurnTask:update(dt)
         self.vehicle.ad.modes[AutoDrive.MODE_UNLOAD]:setToWaitForCall(true)
         return
     end
-    if self.combine ~= nil and g_currentMission.nodeToObject[self.combine.components[1].node] == nil then
+    if self.combine ~= nil and not AutoDrive.isCombineAlive(self.combine) then
         self:finished()
         return
     end

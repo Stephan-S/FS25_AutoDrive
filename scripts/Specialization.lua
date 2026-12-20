@@ -722,6 +722,19 @@ end
 function AutoDrive:onPreDetachImplement(implement)
     local attachable = implement.object
     if attachable.isTrailedHarvester and attachable.trailingVehicle == self then
+        -- stop unloaders that still use this harvester before its ad table goes away
+        ADHarvestManager:releaseUnloadersOf(attachable)
+        -- attachable.ad is the tractor's table: remove the reverse attach state it got from the harvester
+        local sharedAd = attachable.ad
+        if sharedAd ~= nil then
+            if sharedAd.ADRootNode ~= nil then
+                if entityExists(sharedAd.ADRootNode) then
+                    delete(sharedAd.ADRootNode)
+                end
+                sharedAd.ADRootNode = nil
+            end
+            sharedAd.isReverseAttached = nil
+        end
         attachable.ad = nil
         self.ad.attachableCombine = nil
         ADHarvestManager:unregisterHarvester(attachable)
@@ -813,6 +826,10 @@ function AutoDrive:onSetBroken()
 end
 
 function AutoDrive:onDelete()
+    ADHarvestManager:releaseUnloadersOf(self)
+    if self.ad ~= nil then
+        ADHarvestManager:releaseUnloadersOf(self.ad.attachableCombine)
+    end
     ADHarvestManager:unregisterHarvester(self)
     ADHarvestManager:unregisterAsUnloader(self)
     AutoDriveHud:deleteMapHotspot(self)

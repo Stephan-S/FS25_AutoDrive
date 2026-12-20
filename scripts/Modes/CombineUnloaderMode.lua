@@ -163,9 +163,14 @@ function CombineUnloaderMode:continue()
         end
     end
 
-    if self.state == self.STATE_DRIVE_TO_UNLOAD then
+    -- setToWaitForCall adds its unload task straight to the task module, so self.activeTask can be stale or nil
+    local unloadTask = self.vehicle.ad.taskModule.activeTask
+    if unloadTask == nil or unloadTask.continue == nil then
+        unloadTask = self.activeTask
+    end
+    if self.state == self.STATE_DRIVE_TO_UNLOAD and unloadTask ~= nil and unloadTask.continue ~= nil then
         CombineUnloaderMode.debugMsg(self.vehicle, "CombineUnloaderMode:continue self.STATE_DRIVE_TO_UNLOAD")
-        self.activeTask:continue()
+        unloadTask:continue()
     else
         CombineUnloaderMode.debugMsg(self.vehicle, "CombineUnloaderMode:continue self.state" .. tostring(self:getStateName()))
         self.vehicle.ad.taskModule:abortCurrentTask()
@@ -201,6 +206,20 @@ function CombineUnloaderMode:getNextTask()
     local x, y, z = getWorldTranslation(self.vehicle.components[1].node)
     local point = nil
     local _, _, filledToUnload, _ = AutoDrive.getAllFillLevels(self.trailers)
+
+    if self.combine ~= nil and not AutoDrive.isCombineAlive(self.combine) then
+        -- combine was sold, reset or detached while we were working on it: do not build a task with it
+        CombineUnloaderMode.debugMsg(self.vehicle, "CombineUnloaderMode:getNextTask combine is gone")
+        local combineTaskState = self.state == self.STATE_DRIVE_TO_COMBINE or self.state == self.STATE_ACTIVE_UNLOAD_COMBINE
+        self.combine = nil
+        self.combineRootVehicle = nil
+        if combineTaskState then
+            ADHarvestManager:unregisterAsUnloader(self.vehicle) -- promotes a follower
+            self.followingUnloader = nil
+            self:setToWaitForCall()
+            return nil
+        end
+    end
 
     if self.state == self.STATE_INIT then
         CombineUnloaderMode.debugMsg(self.vehicle, "CombineUnloaderMode:getNextTask STATE_INIT filledToUnload %s", tostring(filledToUnload))

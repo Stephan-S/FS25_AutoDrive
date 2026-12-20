@@ -48,7 +48,7 @@ function CatchCombinePipeTask:setUp()
 end
 
 function CatchCombinePipeTask:update(dt)
-    if self.combine ~= nil and g_currentMission.nodeToObject[self.combine.components[1].node] == nil then
+    if self.combine ~= nil and not AutoDrive.isCombineAlive(self.combine) then
         self:finished()
         return
     end
