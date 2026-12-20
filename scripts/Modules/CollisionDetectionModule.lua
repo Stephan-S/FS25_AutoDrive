@@ -317,17 +317,28 @@ function ADCollisionDetectionModule:getDetectedVehicle()
     return self.trafficVehicle
 end
 
+function ADCollisionDetectionModule:getRearmostUnit(units, mostBackImplement)
+    -- the last unit of the chain (traversal order) whose root node lies behind the vehicle, so a unit in front
+    -- (front tank, front weight) is never chosen; without such a unit the most back implement, else nil
+    local rearmost = nil
+    for _, unit in ipairs(units or {}) do
+        if unit ~= self.vehicle and unit.components ~= nil and unit.components[1] ~= nil then
+            local unitX, unitY, unitZ = getWorldTranslation(unit.components[1].node)
+            local _, _, diffZ = AutoDrive.worldToLocal(self.vehicle, unitX, unitY, unitZ)
+            if diffZ < 0 then
+                rearmost = unit
+            end
+        end
+    end
+    return rearmost or mostBackImplement
+end
+
 function ADCollisionDetectionModule:checkReverseCollision()
-    local trailers, trailerCount = AutoDrive.getAllUnits(self.vehicle)
+    local trailers = AutoDrive.getAllUnits(self.vehicle)
     local mostBackImplement = AutoDrive.getMostBackImplementOf(self.vehicle)
 
-    local trailer = nil
-    if trailers and trailerCount > 1 and self.vehicle.trailer ~= nil and self.vehicle.trailer ~= self.vehicle then
-        -- vehicle.trailer is the controlable reverse attachable
-        trailer = trailers[trailerCount]
-    elseif mostBackImplement ~= nil then
-        trailer = mostBackImplement
-    else
+    local trailer = self:getRearmostUnit(trailers, mostBackImplement)
+    if trailer == nil then
         local ret = self.vehicle.ad.sensors.rearSensor:pollInfo()
 
         if AutoDrive.getDebugChannelIsSet(AutoDrive.DC_SENSORINFO) then
