@@ -129,6 +129,7 @@ function EmptyHarvesterTask:update(dt)
                 self.vehicle.ad.modes[AutoDrive.MODE_UNLOAD].lastBreadCrumb = nil
                 self.vehicle.ad.taskModule:addTask(FollowCombineTask:new(self.vehicle, self.combine))
                 self.vehicle.ad.taskModule:setCurrentTaskFinished(ADTaskModule.DONT_PROPAGATE)
+                return
             end
         end
 
