@@ -64,6 +64,7 @@ ADInputManager.actionsToInputs = {
     {"ADCopySettings", "input_copySettings", false, true},
     {"ADPasteSettings", "input_pasteSettings", false, true},
     {"ADCreateFieldPoints", "input_createFieldPoints", false, true},
+    {"ADbunkerUnloadType", "input_bunkerUnloadType", true, true},
 }
 
 --[[

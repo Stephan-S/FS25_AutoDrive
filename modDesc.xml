@@ -110,6 +110,7 @@ Changelog: Необходимые корректировки для FS25, нас
 		<action name="ADCopySettings"/>
 		<action name="ADPasteSettings"/>
 		<action name="ADCreateFieldPoints"/>
+		<action name="ADbunkerUnloadType"/>
 	</actions>
 
 	<inputBinding>
