@@ -1171,16 +1171,17 @@ function AutoDrive.checkWaypointsLinkedtothemselve(correctit)
 	if overallnumberWP < 3 then return end
 	
 	for i, point in pairs(network) do
-		if #point.out > 0 then
-			for j, linkedNodeId_1 in ipairs(point.out) do
-				local wp_2 = network[linkedNodeId_1]
-				if wp_2 ~= nil then
-					if (i == linkedNodeId_1) then
-						if correctit then
-							table.remove(network[i].out,j)
-							count = count + 1
-						end
-					end
+		if correctit then
+			-- backwards, so that removing an entry does not skip the next one
+			for j = #(point.out or {}), 1, -1 do
+				if point.out[j] == i then
+					table.remove(point.out, j)
+					count = count + 1
+				end
+			end
+			for j = #(point.incoming or {}), 1, -1 do
+				if point.incoming[j] == i then
+					table.remove(point.incoming, j)
 				end
 			end
 		end

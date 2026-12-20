@@ -145,8 +145,9 @@ function ADGraphManager:getPathTo(vehicle, waypointId, startPoint)
     local closestWaypoint = nil
     if startPoint ~= nil and startPoint.id ~= nil then
         -- consider id to avoid using Pathfinder wayPoints
+        -- the start point must still be this very node of the graph (it is invalid after deletion or reload)
         local distanceToStartPoint = MathUtil.vector2Length(x - startPoint.x, z - startPoint.z)
-        if distanceToStartPoint < 5 then
+        if self.wayPoints[startPoint.id] == startPoint and distanceToStartPoint < 5 then
             closestWaypoint = startPoint.id
         end
     end
@@ -247,40 +248,9 @@ function ADGraphManager:removeWayPoint(wayPointId, sendEvent)
             AutoDriveDeleteWayPointsEvent.sendEvent({wayPointId})
         else
             -- Deleting map marker if there is one on this waypoint, 'sendEvent' must be false because the event propagation has already happened
-            self:removeMapMarkerByWayPoint(wayPointId, false)
+            self:removeMapMarkerByWayPoint(wayPointId, false, true)
 
             local wayPoint = self.wayPoints[wayPointId]
-
-            -- Removing incoming node reference on all out nodes
-            for _, id in pairs(wayPoint.out) do
-                if self.wayPoints[id] ~= nil and self.wayPoints[id].incoming ~= nil and wayPoint.id ~= nil then
-                    local incomingId = table.indexOf(self.wayPoints[id].incoming, wayPoint.id)
-                    if incomingId ~= nil then
-                        table.remove(self.wayPoints[id].incoming, incomingId)
-                    end
-                end
-            end
-
-            -- Removing out node reference on all incoming nodes
-            for _, id in pairs(wayPoint.incoming) do
-                if self.wayPoints[id] ~= nil and self.wayPoints[id].out ~= nil and wayPoint.id ~= nil then
-                    local outId = table.indexOf(self.wayPoints[id].out, wayPoint.id)
-                    if outId ~= nil then
-                        table.remove(self.wayPoints[id].out, outId)
-                    end
-                end
-            end
-
-            if #wayPoint.incoming == 0 then
-                -- This is a reverse node, so we can't rely on the incoming table
-                for _, wp in pairs(self.wayPoints) do
-                    if wp.out ~= nil and wayPoint.id ~= nil then
-                        if table.contains(wp.out, wayPoint.id) then
-                            table.removeValue(wp.out, wayPoint.id)
-                        end
-                    end
-                end
-            end
 
             -- Removing waypoint from waypoints array and invalidate it by setting id to -1
             local wp = table.remove(self.wayPoints, wayPoint.id)
@@ -288,18 +258,25 @@ function ADGraphManager:removeWayPoint(wayPointId, sendEvent)
                 wp.id = -1
             end
 
-            -- Adjusting ids for all succesive nodes :(
+            -- One pass over all nodes: drop every reference to the deleted node and shift the ids above it.
+            -- All nodes are scanned because reverse edges are held in out of the source node only
             for _, wp in pairs(self.wayPoints) do
                 if wp.id > wayPointId then
                     wp.id = wp.id - 1
                 end
-                for i, outId in pairs(wp.out) do
-                    if outId > wayPointId then
+                for i = #(wp.out or {}), 1, -1 do
+                    local outId = wp.out[i]
+                    if outId == wayPointId then
+                        table.remove(wp.out, i)
+                    elseif outId > wayPointId then
                         wp.out[i] = outId - 1
                     end
                 end
-                for i, incomingId in pairs(wp.incoming) do
-                    if incomingId > wayPointId then
+                for i = #(wp.incoming or {}), 1, -1 do
+                    local incomingId = wp.incoming[i]
+                    if incomingId == wayPointId then
+                        table.remove(wp.incoming, i)
+                    elseif incomingId > wayPointId then
                         wp.incoming[i] = incomingId - 1
                     end
                 end
@@ -549,16 +526,26 @@ function ADGraphManager:removeMapMarker(markerId, sendEvent)
     end
 end
 
-function ADGraphManager:removeMapMarkerByWayPoint(wayPointId, sendEvent)
+function ADGraphManager:removeMapMarkerByWayPoint(wayPointId, sendEvent, allOnWayPoint)
     if wayPointId ~= nil and wayPointId >= 0 then
         -- Finding the map waypoint where the marker should be
         local wayPoint = self.wayPoints[wayPointId]
         if wayPoint ~= nil then
-            for markerId, marker in pairs(self.mapMarkers) do
-                -- Checking if the waypoint id matches the marker id
-                if marker.id == wayPoint.id then
-                    self:removeMapMarker(markerId, sendEvent)
-                    break
+            if allOnWayPoint then
+                -- deleting the way point: no marker may stay on it. Highest index first, as removing a marker shifts the following ones
+                for markerId = #self.mapMarkers, 1, -1 do
+                    local marker = self.mapMarkers[markerId]
+                    if marker ~= nil and marker.id == wayPoint.id then
+                        self:removeMapMarker(markerId, sendEvent)
+                    end
+                end
+            else
+                for markerId, marker in pairs(self.mapMarkers) do
+                    -- Checking if the waypoint id matches the marker id
+                    if marker.id == wayPoint.id then
+                        self:removeMapMarker(markerId, sendEvent)
+                        break
+                    end
                 end
             end
         end
@@ -1765,10 +1752,10 @@ function ADGraphManager:deleteColorSelectionWayPoints()
     -- delete the color selection wayPoints in descant order to ensure correct linkage deletion
     local actualID = self:getWayPointsCount()
     local count = 1
-    while count < (10000000) and actualID > 1 do
+    while count < (10000000) and actualID >= 1 do
         count = count + 1
         local wp = ADGraphManager:getWayPointById(actualID)
-        if wp.colors ~= nil then
+        if wp ~= nil and wp.colors ~= nil then
             ADGraphManager:removeWayPoint(actualID, false)
             actualID = self:getWayPointsCount() -- removed a wayPoint so check from highest again
         else
