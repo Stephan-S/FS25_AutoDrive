@@ -46,6 +46,42 @@ function ADHarvestManager:unregisterHarvester(harvester)
     end
 end
 
+-- the harvester is gone (sold, reset, deleted) or loses its AD state (trailed harvester detached):
+-- stop every unloader that is assigned to it and forget the harvester
+function ADHarvestManager:releaseUnloadersOf(harvester)
+    if harvester == nil or g_server == nil then
+        return
+    end
+    local affected = {}
+    for _, list in ipairs({self.activeUnloaders, self.idleUnloaders}) do
+        for _, unloader in pairs(list) do
+            local mode = unloader.ad ~= nil and unloader.ad.modes ~= nil and unloader.ad.modes[AutoDrive.MODE_UNLOAD]
+            if mode and mode.combine == harvester and not table.contains(affected, unloader) then
+                table.insert(affected, unloader)
+            end
+        end
+    end
+    for _, unloader in ipairs(affected) do
+        local mode = unloader.ad.modes[AutoDrive.MODE_UNLOAD]
+        local follower = mode:getFollowingUnloader()
+        self:fireUnloader(unloader, harvester)
+        if follower ~= nil and not unloader.ad.stateModule:isActive() then
+            -- fireUnloader only stops a follower together with an active leader
+            self:fireUnloader(follower, harvester)
+        end
+        mode.combine = nil
+        mode.combineRootVehicle = nil
+        mode.followingUnloader = nil
+        if follower ~= nil and follower.ad ~= nil and follower.ad.modes ~= nil then
+            local followerMode = follower.ad.modes[AutoDrive.MODE_UNLOAD]
+            if followerMode ~= nil and followerMode.combine == harvester then
+                followerMode.combine = nil
+                followerMode.combineRootVehicle = nil
+            end
+        end
+    end
+end
+
 function ADHarvestManager:registerAsUnloader(vehicle)
     ADHarvestManager.debugMsg(vehicle, "ADHarvestManager:registerAsUnloader")
     --remove from active and idle list

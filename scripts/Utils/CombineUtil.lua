@@ -1,4 +1,14 @@
 
+-- true while the combine still exists in the world and still carries its AD state
+-- (a detached trailed harvester keeps existing but has ad == nil)
+function AutoDrive.isCombineAlive(combine)
+    return combine ~= nil
+        and combine.ad ~= nil
+        and combine.components ~= nil
+        and combine.components[1] ~= nil
+        and g_currentMission.nodeToObject[combine.components[1].node] ~= nil
+end
+
 -- harvester types
 function AutoDrive.setCombineType(vehicle)
     if vehicle == nil then

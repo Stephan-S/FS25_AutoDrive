@@ -55,7 +55,7 @@ function FollowCombineTask:setUp()
 end
 
 function FollowCombineTask:update(dt)
-    if self.combine == nil or g_currentMission.nodeToObject[self.combine.components[1].node] == nil then
+    if self.combine == nil or not AutoDrive.isCombineAlive(self.combine) then
         self:finished()
         return
     end
@@ -583,6 +583,10 @@ end
 
 function FollowCombineTask:getI18nInfo()
     local text = "$l10n_AD_task_chasing_combine;"
+    if not AutoDrive.isCombineAlive(self.combine) then
+        -- the task module asks for the info before update(); the combine may be gone or detached already
+        return text
+    end
     if self.state == FollowCombineTask.STATE_CHASING then
         if not self:isCaughtCurrentChaseSide() then
             text = text .. " - " .. "$l10n_AD_task_catching_chase_side;" .. ": "
