@@ -331,18 +331,27 @@ function ADTrailerModule:updateLoad(dt)
         -- look for triggers with requested fill type
         local loadPairs = AutoDrive.getTriggerAndTrailerPairs(self.vehicle, dt)
         local index = 0
+        local waitForTrigger = false
         for _, pair in pairs(loadPairs) do
             index = index + 1
             AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:updateLoad pair.hasFill %s", tostring(pair.hasFill))
 
-            if pair.hasFill then
-                -- initiate load only if fill is available
+            if pair.hasFill and not pair.trigger.isLoading then
+                -- initiate load only if fill is available and the trigger is not busy with another vehicle
                 AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:updateLoad Try loading at trigger now pair.fillUnitIndex %s", tostring(pair.fillUnitIndex))
                 -- start loading
                 self.vehicle.ad.stateModule:selectPreferredFillTypeFromFillLevels(pair.fillLevels)
-                self:tryLoadingAtTrigger(pair.trailer, pair.trigger, pair.fillUnitIndex)
-                return
+                self:tryLoadingAtTrigger(pair.trailer, pair.trigger, pair.fillUnitIndex, pair.fillLevels)
+                if self.trigger ~= nil then
+                    -- loading started, otherwise try the next pair
+                    return
+                end
             end
+            waitForTrigger = waitForTrigger or pair.hasFill
+        end
+        if waitForTrigger then
+            -- a trigger with fill is busy or refused, wait and retry (the other load options are not tried while a pair exists)
+            return
         end
 
         -- check for load water from ground
@@ -555,7 +564,7 @@ function ADTrailerModule:updateUnload(dt)
     AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:updateUnload end")
 end
 
-function ADTrailerModule:tryLoadingAtTrigger(trailer, trigger, fillUnitIndex)
+function ADTrailerModule:tryLoadingAtTrigger(trailer, trigger, fillUnitIndex, fillLevels)
     AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:tryLoadingAtTrigger start self.count %s", tostring(self.count))
     self.count = 0
 
@@ -570,7 +579,7 @@ function ADTrailerModule:tryLoadingAtTrigger(trailer, trigger, fillUnitIndex)
         if trailerIsInRange then --and not self.isLoading then
             if #fillUnits > 1 then
                 --print("startLoadingCorrectFillTypeAtTrigger now - " .. fillUnitIndex)
-                self:startLoadingCorrectFillTypeAtTrigger(trailer, trigger, fillUnitIndex)
+                self:startLoadingCorrectFillTypeAtTrigger(trailer, trigger, fillUnitIndex, fillLevels)
             else
                 --print("startLoadingAtTrigger now - " .. fillUnitIndex .. " fillType: " .. self.vehicle.ad.stateModule:getFillType())
                 self:startLoadingAtTrigger(trigger, self.vehicle.ad.stateModule:getFillType(), fillUnitIndex, trailer)
@@ -581,7 +590,7 @@ function ADTrailerModule:tryLoadingAtTrigger(trailer, trigger, fillUnitIndex)
     AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:tryLoadingAtTrigger end")
 end
 
-function ADTrailerModule:startLoadingCorrectFillTypeAtTrigger(trailer, trigger, fillUnitIndex)
+function ADTrailerModule:startLoadingCorrectFillTypeAtTrigger(trailer, trigger, fillUnitIndex, fillLevels)
     AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:startLoadingCorrectFillTypeAtTrigger start")
     if not AutoDrive.fillTypesMatch(self.vehicle, trigger, trailer, nil, fillUnitIndex) then
         -- local storedFillType = self.vehicle.ad.stateModule:getFillType()
@@ -591,7 +600,11 @@ function ADTrailerModule:startLoadingCorrectFillTypeAtTrigger(trailer, trigger, 
             AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:startLoadingCorrectFillTypeAtTrigger fillTypeName %s", fillTypeName)
             local fillTypeIndex = g_fillTypeManager:getFillTypeIndexByName(fillTypeName)
             -- self.vehicle.ad.stateModule:setFillType(fillTypeIndex)
-            if AutoDrive.fillTypesMatch(self.vehicle, trigger, trailer, nil, fillUnitIndex) then
+            -- fillLevels (optional): what the trigger offers for this fill unit, skip a type it has no stock of
+            if fillTypeIndex ~= nil
+                and (fillLevels == nil or fillLevels[fillTypeIndex] ~= nil)
+                and trailer:getFillUnitAllowsFillType(fillUnitIndex, fillTypeIndex)
+                and AutoDrive.fillTypesMatch(self.vehicle, trigger, trailer, {fillTypeIndex}, fillUnitIndex) then
                 self:startLoadingAtTrigger(trigger, fillTypeIndex, fillUnitIndex, trailer)
                 -- self.vehicle.ad.stateModule:setFillType(storedFillType)
                 AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:startLoadingCorrectFillTypeAtTrigger found fillType 'SEEDS','FERTILIZER','LIQUIDFERTILIZER' - return")
