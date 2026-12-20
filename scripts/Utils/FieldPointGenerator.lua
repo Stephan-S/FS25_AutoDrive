@@ -463,12 +463,13 @@ function FieldPointGenerator:removeWrongFieldGeneratorWayPoints(wayPoints)
             if angle > 80 then
                 -- start again
                 foundWrong = true
-                i = 1
 
                 local ret
                 ret = table.removeValue(wayPoints, wp_current)
+                i = 1
+            else
+                i = i + 1
             end
-            i = i + 1
         end
     end
 end
