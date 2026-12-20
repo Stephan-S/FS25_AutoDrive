@@ -114,11 +114,14 @@ end
 function ADTrailerModule:getBunkerSiloSpeed()
     local trailer = self.bunkerTrailer
     local trigger = self.bunkerTrigger
+    if trailer == nil then
+        return 12
+    end
     local fillLevel, _, _ =  AutoDrive.getObjectFillLevels(trailer)
 
-    if trailer ~= nil and trailer.getCurrentDischargeNode ~= nil and fillLevel ~= nil and fillLevel > 0 then
+    if trailer.getCurrentDischargeNode ~= nil and fillLevel ~= nil and fillLevel > 0 then
         local dischargeNode = trailer:getCurrentDischargeNode()
-        if dischargeNode ~= nil and trigger ~= nil and trigger.bunkerSiloArea ~= nil then
+        if dischargeNode ~= nil and dischargeNode.emptySpeed ~= nil and dischargeNode.emptySpeed > 0 and trigger ~= nil and trigger.bunkerSiloArea ~= nil then
             local dischargeSpeed = dischargeNode.emptySpeed
             local unloadTimeInMS = fillLevel / dischargeSpeed
 
