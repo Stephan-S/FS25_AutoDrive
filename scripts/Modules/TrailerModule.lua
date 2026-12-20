@@ -331,18 +331,27 @@ function ADTrailerModule:updateLoad(dt)
         -- look for triggers with requested fill type
         local loadPairs = AutoDrive.getTriggerAndTrailerPairs(self.vehicle, dt)
         local index = 0
+        local waitForTrigger = false
         for _, pair in pairs(loadPairs) do
             index = index + 1
             AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:updateLoad pair.hasFill %s", tostring(pair.hasFill))
 
-            if pair.hasFill then
-                -- initiate load only if fill is available
+            if pair.hasFill and not pair.trigger.isLoading then
+                -- initiate load only if fill is available and the trigger is not busy with another vehicle
                 AutoDrive.debugPrint(self.vehicle, AutoDrive.DC_TRAILERINFO, "ADTrailerModule:updateLoad Try loading at trigger now pair.fillUnitIndex %s", tostring(pair.fillUnitIndex))
                 -- start loading
                 self.vehicle.ad.stateModule:selectPreferredFillTypeFromFillLevels(pair.fillLevels)
                 self:tryLoadingAtTrigger(pair.trailer, pair.trigger, pair.fillUnitIndex, pair.fillLevels)
-                return
+                if self.trigger ~= nil then
+                    -- loading started, otherwise try the next pair
+                    return
+                end
             end
+            waitForTrigger = waitForTrigger or pair.hasFill
+        end
+        if waitForTrigger then
+            -- a trigger with fill is busy or refused, wait and retry (the other load options are not tried while a pair exists)
+            return
         end
 
         -- check for load water from ground

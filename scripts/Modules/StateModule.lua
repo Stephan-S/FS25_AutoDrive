@@ -1097,6 +1097,10 @@ function ADStateModule:selectPreferredFillTypeFromFillLevels(fillLevels)
         -- infinite trigger (all fill levels are -1) or load-by-fill-level diabled: pick the next available filltype
         idx = (idx % #self.selectedFillTypes) + 1
     end
+    if idx < 1 then
+        -- current fill type is not selected: start at the first selected type
+        idx = 1
+    end
     while true do
         local fillType = self.selectedFillTypes[idx]
         if fillLevels[fillType] ~= nil and fillLevels[fillType] ~= 0 and (fillLevels[fillType] == requiredFillLevel or pickNextNonEmpty) then
