@@ -65,9 +65,7 @@ function UnloadBGATask:update(dt)
         self.isActive = true
     end
 
-    if self.targetUnloadTrigger == nil then
-        self.targetUnloadTrigger = self:getTargetUnloadPoint()
-    end
+    self:searchUnloadTrigger(dt)
 
     self:getCurrentStates()
 
@@ -140,8 +138,12 @@ end
 
 function UnloadBGATask:getCurrentStates()
     self.shovelFillLevel = self:getShovelFillLevel()
-    local fillLevel, fillCapacity, filledToUnload, fillFreeCapacity = AutoDrive.getObjectNonFuelFillLevels(self.targetTrailer)
-    self.trailerLeftCapacity = fillFreeCapacity
+    if self.targetTrailer ~= nil then
+        local fillLevel, fillCapacity, filledToUnload, fillFreeCapacity = AutoDrive.getObjectNonFuelFillLevels(self.targetTrailer)
+        self.trailerLeftCapacity = fillFreeCapacity
+    else
+        self.trailerLeftCapacity = 0
+    end
     self.bunkerFillLevel = 10000 --self:getBunkerFillLevel();
 
     self.targetUnloadTriggerFree = false
@@ -159,20 +161,33 @@ function UnloadBGATask:getCurrentStates()
     end
 end
 
-function UnloadBGATask:checkIfPossibleToRestart()
+-- searching all triggers is expensive: only once per second while nothing is found
+function UnloadBGATask:searchUnloadTrigger(dt)
+    if self.targetUnloadTrigger == nil then
+        self.unloadTriggerSearchTime = (self.unloadTriggerSearchTime or 1000) + (dt or 0)
+        if self.unloadTriggerSearchTime >= 1000 then
+            self.unloadTriggerSearchTime = 0
+            self.targetUnloadTrigger = self:getTargetUnloadPoint()
+        end
+    end
+end
+
+function UnloadBGATask:checkIfPossibleToRestart(dt)
     if self.targetTrailer == nil then
         self.targetTrailer, self.targetDriver = self:findCloseTrailer()
-        local fillLevel, fillCapacity, filledToUnload, fillFreeCapacity = AutoDrive.getObjectNonFuelFillLevels(self.targetTrailer)
-        self.trailerLeftCapacity = fillFreeCapacity
+        if self.targetTrailer ~= nil then
+            local fillLevel, fillCapacity, filledToUnload, fillFreeCapacity = AutoDrive.getObjectNonFuelFillLevels(self.targetTrailer)
+            self.trailerLeftCapacity = fillFreeCapacity
+        else
+            self.trailerLeftCapacity = 0
+        end
     end
     if self.targetBunker == nil then
         self.targetBunker = self:getTargetBunker()
     end
-    if self.targetUnloadTrigger == nil then
-        self.targetUnloadTrigger = self:getTargetUnloadPoint()
-    end
+    self:searchUnloadTrigger() -- no dt: update() already counted this frame
 
-    if (self.targetUnloadTrigger and self.targetUnloadTriggerFree) or (not self.targetUnloadTrigger and self.targetTrailer ~= nil and self.trailerLeftCapacity >= 1 and self.targetBunker ~= nil and self.bunkerFillLevel > 0) then
+    if (self.unloadToTrigger and self.targetUnloadTrigger and self.targetUnloadTriggerFree) or (not self.unloadToTrigger and self.targetTrailer ~= nil and self.trailerLeftCapacity >= 1 and self.targetBunker ~= nil and self.bunkerFillLevel > 0) then
         return true
     end
 end
@@ -456,7 +471,7 @@ function UnloadBGATask:checkForStopLoading() --stop loading when shovel is fille
 end
 
 function UnloadBGATask:checkForIdleCondition() --idle if shovel filled and no trailer available to fill;
-    if self.shovelFillLevel >= 0.98 and ((((self.targetTrailer ~= nil or self.trailerLeftCapacity <= 1) or self.targetTrailer == nil) and not self.self.unloadToTrigger) or (self.unloadToTrigger and not self.targetUnloadTriggerFree)) then
+    if self.shovelFillLevel >= 0.98 and (((self.targetTrailer == nil or self.trailerLeftCapacity <= 1) and not self.unloadToTrigger) or (self.unloadToTrigger and not self.targetUnloadTriggerFree)) then
         return true
     end
     return false
@@ -656,8 +671,10 @@ function UnloadBGATask:findCloseTrailer()
     local closest = nil
     local closestTrailer = nil
     for _, vehicle in pairs(AutoDrive.getAllVehicles()) do
-        if vehicle ~= self.vehicle and self:vehicleHasTrailersAttached(vehicle) and vehicle.ad ~= nil and vehicle.ad.noMovementTimer ~= nil then
-            if AutoDrive.getDistanceBetween(vehicle, self.vehicle) < closestDistance and vehicle.ad.noMovementTimer:timer(vehicle.lastSpeedReal < 0.0004, 3000, 16) and (not vehicle.ad.trailerModule:isActiveAtTrigger()) then
+        if vehicle ~= self.vehicle and vehicle.ad ~= nil and vehicle.ad.trailerModule ~= nil and vehicle.ad.noMovementTimer ~= nil and self:vehicleHasTrailersAttached(vehicle) then
+            -- update the stand still timer of every candidate on each pass, also when it is out of range
+            local standingStill = self:isVehicleStandingStill(vehicle)
+            if AutoDrive.getDistanceBetween(vehicle, self.vehicle) < closestDistance and standingStill and (not vehicle.ad.trailerModule:isActiveAtTrigger()) then
                 local _, trailers = self:vehicleHasTrailersAttached(vehicle)
                 for _, trailer in pairs(trailers) do
                     if trailer ~= nil then
@@ -679,6 +696,26 @@ function UnloadBGATask:findCloseTrailer()
     return
 end
 
+-- own stand still timer per vehicle, so that the timers of other vehicles (vehicle.ad.noMovementTimer) are not changed
+function UnloadBGATask:isVehicleStandingStill(vehicle)
+    self.standStillSince = self.standStillSince or setmetatable({}, {__mode = "k"})
+    local entry = self.standStillSince[vehicle]
+    -- the search does not run every frame: after a gap the vehicle may have moved, so start again
+    if entry ~= nil and (g_time - entry.lastSeen) > 1000 then
+        entry = nil
+    end
+    if vehicle.lastSpeedReal < 0.0004 then
+        if entry == nil then
+            entry = {since = g_time}
+        end
+        entry.lastSeen = g_time
+        self.standStillSince[vehicle] = entry
+        return (g_time - entry.since) > 3000
+    end
+    self.standStillSince[vehicle] = nil
+    return false
+end
+
 function UnloadBGATask:vehicleHasTrailersAttached(vehicle)
     local trailers, trailerCount = AutoDrive.getAllUnits(vehicle)
     local tipTrailers = {}
@@ -686,7 +723,8 @@ function UnloadBGATask:vehicleHasTrailersAttached(vehicle)
         for _, trailer in pairs(trailers) do
             local _, maxCapacity, _ = AutoDrive.getObjectNonFuelFillLevels(trailer)
             
-            if trailer.typeName == "trailer" or (maxCapacity >= 7000) then
+            -- a harvester or combine itself (big grain tank) is never a trailer to load into; rigid trucks still are
+            if trailer.typeName == "trailer" or (maxCapacity >= 7000 and not (trailer == vehicle and vehicle.spec_combine ~= nil)) then
                 table.insert(tipTrailers, trailer)
             end
         end
@@ -749,7 +787,7 @@ end
 
 function UnloadBGATask:getTargetBunkerLoadingSide()
     if self.targetBunker == nil then
-        self:getTargetBunker()
+        self.targetBunker = self:getTargetBunker()
         if self.targetBunker == nil then
             return
         end
@@ -871,7 +909,7 @@ function UnloadBGATask:driveToSiloCommonPoint(dt)
     end
 
     --self.targetPoint = self:getTargetForShovelOffset(14)
-    self.targetPoint = self:getTargetForShovelOffset(AutoDrive.getVehicleLeadingEdge(vehicle) + 6)
+    self.targetPoint = self:getTargetForShovelOffset(AutoDrive.getVehicleLeadingEdge(self.vehicle) + 6)
     local angleToSilo = self:getAngleToTarget() -- in +/- 180°
 
     if self.storedDirection == nil then
@@ -906,7 +944,7 @@ end
 
 function UnloadBGATask:driveToSiloReversePoint(dt)
     --self.targetPoint = self:getTargetForShovelOffset(18)
-    self.targetPoint = self:getTargetForShovelOffset(AutoDrive.getVehicleLeadingEdge(vehicle) + 6)
+    self.targetPoint = self:getTargetForShovelOffset(AutoDrive.getVehicleLeadingEdge(self.vehicle) + 6)
     self.driveStrategy = self:getDriveStrategyToTarget(false, dt)
 
     self.shovelTarget = self.SHOVELSTATE_LOW
@@ -1187,7 +1225,7 @@ function UnloadBGATask:reverseFromBGALoad(dt)
 
     self.targetPoint = self:getTargetForShovelOffset(200)
     --self.targetPointClose = self:getTargetForShovelOffset(16)
-    self.targetPointClose = self:getTargetForShovelOffset(AutoDrive.getVehicleLeadingEdge(vehicle) + 10)
+    self.targetPointClose = self:getTargetForShovelOffset(AutoDrive.getVehicleLeadingEdge(self.vehicle) + 10)
 
     local finalSpeed = 30
     local acc = 1
