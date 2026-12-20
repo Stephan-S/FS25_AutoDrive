@@ -35,8 +35,6 @@ function ADCollSensorSplit:onUpdate(dt)
     --               \/
 
 
-    self.hit = self.newHit
-    self:setTriggered(self.hit)
     self.newHit = false
     self.boxes = nil
 
@@ -60,6 +58,9 @@ function ADCollSensorSplit:onUpdate(dt)
             end
         end
     end
+    -- overlapBox runs its callbacks before it returns, so publish this poll's result, not the previous one
+    self.hit = self.newHit
+    self:setTriggered(self.hit)
     self:onDrawDebug(self.boxes)
 end
 

@@ -51,13 +51,14 @@ end
 function ADCollSensor:onUpdate(dt)
     self.mask = self:getMask()
     local box = self:getBoxShape()
-    self.hit = self.newHit
-    self:setTriggered(self.hit)
     self.newHit = false
 
     local offsetCompensation = math.max(-math.tan(box.rx) * box.size[3], 0)
     box.y = math.max(getTerrainHeightAtWorldPos(g_currentMission.terrainRootNode, box.x, 300, box.z), box.y) + offsetCompensation
     overlapBox(box.x, box.y, box.z, box.rx, box.ry, 0, box.size[1], box.size[2], box.size[3], "collisionTestCallback", self, self.mask, true, true, true, true)
+    -- overlapBox runs its callbacks before it returns, so publish this poll's result, not the previous one
+    self.hit = self.newHit
+    self:setTriggered(self.hit)
     self:onDrawDebug(box)
 end
 
