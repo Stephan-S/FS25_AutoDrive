@@ -250,7 +250,11 @@ function ADSensor:getLocationByPosition()
             end
         end
     elseif self.position == ADSensor.POS_REAR then
-        location.z = - vehicle.size.length / 2
+        if vehicle.ad and vehicle.ad.adDimensions and vehicle.ad.adDimensions.maxLengthBack and vehicle.ad.adDimensions.maxLengthBack > 0 then
+            location.z = - vehicle.ad.adDimensions.maxLengthBack
+        else
+            location.z = - vehicle.size.length / 2
+        end
         self.frontFactor = -1
     elseif self.position == ADSensor.POS_RIGHT then
         location.x = -vehicle.size.width / 2 - 1 - self.width / 2
