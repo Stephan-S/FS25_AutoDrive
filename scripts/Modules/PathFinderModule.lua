@@ -2728,7 +2728,7 @@ function PathFinderModule:get_neighbors(node, fromNode, add_neighbor_fn)
         for i, offset in ipairs(directions) do
             local tnode = self:get_node(x + offset[1], z + offset[2])
             tnode.direction = offset.direction
-            tnode.from_node = fromNode
+            tnode.from_node = node
             add_neighbor_fn(tnode)
         end
     end
