@@ -28,4 +28,12 @@ function ADScanConfirmationGui:onNo()
     self:onClickBack()
 end
 
+function ADScanConfirmationGui:onClose()
+    ADScanConfirmationGui:superClass().onClose(self)
+    -- closed without Yes or No (ESC, back, another screen): treat as No, or AutoDrive:update never gets past the dialog
+    if AutoDrive.scanDialogState == AutoDrive.SCAN_DIALOG_OPEN then
+        self:debugMsg("ADScanConfirmationGui:onClose without answer -> NO")
+        AutoDrive.scanDialogState = AutoDrive.SCAN_DIALOG_RESULT_NO
+    end
+end
 
