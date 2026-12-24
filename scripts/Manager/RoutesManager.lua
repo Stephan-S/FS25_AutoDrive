@@ -204,6 +204,7 @@ end
 function ADRoutesManager:delete()
     if self.xml ~= nil then
         delete(self.xml)
+        self.xml = nil
     end
 end
 

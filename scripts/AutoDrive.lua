@@ -201,12 +201,13 @@ function AutoDrive:loadMap(name)
 	local gameXmlFilePath = getUserProfileAppPath() .. "game.xml"
 	if fileExists(gameXmlFilePath) then
 		local gameXmlFile = loadXMLFile("game_XML", gameXmlFilePath)
-		if gameXmlFile ~= nil then
+		if gameXmlFile ~= nil and gameXmlFile > 0 then
 			if hasXMLProperty(gameXmlFile, "game.development.controls") then
 				AutoDrive.developmentControls = Utils.getNoNil(getXMLBool(gameXmlFile, "game.development.controls"), AutoDrive.developmentControls)
 			else
 				AutoDrive.errorMsg(nil, "AutoDrive:loadMap game.development.controls not found!")
 			end
+			delete(gameXmlFile)
 		else
 			AutoDrive.errorMsg(nil, "AutoDrive:loadMap could not load ->%s<- !", tostring(gameXmlFilePath))
 		end

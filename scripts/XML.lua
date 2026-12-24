@@ -20,17 +20,30 @@ function AutoDrive.loadStoredXML(loadInitConfig)
 
 	if fileExists(xmlFile_new) then
 		Logging.info("[AutoDrive] Loading xml file from " .. xmlFile_new)
-		local adXml = loadXMLFile("AutoDrive_XML", xmlFile_new)
-		AutoDrive.readFromXML(adXml)
-		delete(adXml)
+		AutoDrive.readConfigFile("AutoDrive_XML", xmlFile_new)
 	elseif fileExists(xmlFile) then
 		Logging.info("[AutoDrive] Loading xml file from " .. xmlFile)
-		local adXml = loadXMLFile("AutoDrive_XML", xmlFile)
-		AutoDrive.readFromXML(adXml)
-		delete(adXml)
+		AutoDrive.readConfigFile("AutoDrive_XML", xmlFile)
 	elseif loadInitConfig then
 		AutoDrive.loadInitConfig(xmlFile_new)
 	end
+end
+
+-- Loads one config file, reads it and releases the handle. A file the engine cannot parse
+-- (empty, cut off, not XML) is logged and skipped, it is never passed to the reader.
+function AutoDrive.readConfigFile(name, fileName)
+	local adXml = loadXMLFile(name, fileName)
+	if adXml == nil or adXml <= 0 then
+		Logging.warning("[AutoDrive] Could not read xml file %s (empty, damaged or not xml). Its content is not loaded.", tostring(fileName))
+		return false
+	end
+	local ok, err = pcall(AutoDrive.readFromXML, adXml)
+	delete(adXml)
+	if not ok then
+		Logging.error("[AutoDrive] Error while reading xml file %s: %s", tostring(fileName), tostring(err))
+		return false
+	end
+	return true
 end
 
 function AutoDrive.loadInitConfig(xmlFile)
@@ -39,9 +52,7 @@ function AutoDrive.loadInitConfig(xmlFile)
 		local initConfFile = g_currentMission.missionInfo.map.baseDirectory .. "AutoDrive_init_config.xml"
 		if fileExists(initConfFile) then
 			Logging.info("[AutoDrive] Loading init config from " .. initConfFile)
-			local xmlId = loadXMLFile("AutoDrive_XML_temp", initConfFile)
-			AutoDrive.readFromXML(xmlId)
-			delete(xmlId)
+			AutoDrive.readConfigFile("AutoDrive_XML_temp", initConfFile)
 		else
 			Logging.warning("[AutoDrive] Can't load init config from " .. initConfFile)
 		end
@@ -79,13 +90,7 @@ function AutoDrive.readFromXML(xmlFile)
 		idString = getXMLString(xmlFile, "AutoDrive." .. AutoDrive.loadedMap .. ".waypoints.id")
 	end
 
-	--maybe map was opened and saved, but no waypoints recorded with AutoDrive!
-	if idString == nil then
-		return
-	end
-	AutoDrive.ADRouteVersion = getXMLString(xmlFile, "AutoDrive.ADRouteVersion") or "no version defined"
-	AutoDrive.ADRouteAuthor = getXMLString(xmlFile, "AutoDrive.ADRouteAuthor") or "no Author defined"
-
+	-- settings are saved even when the network has no waypoints, so they are read before the early return
 	AutoDrive.currentDebugChannelMask = getXMLInt(xmlFile, "AutoDrive.currentDebugChannelMask") or 0
 
 	for settingName, setting in pairs(AutoDrive.settings) do
@@ -106,6 +111,56 @@ function AutoDrive.readFromXML(xmlFile)
 	for feature, _ in pairs(AutoDrive.experimentalFeatures) do
 		AutoDrive.experimentalFeatures[feature] = Utils.getNoNil(getXMLBool(xmlFile, "AutoDrive.experimentalFeatures." .. feature .. "#enabled"), AutoDrive.experimentalFeatures[feature])
 	end
+
+	--maybe map was opened and saved, but no waypoints recorded with AutoDrive!
+	if idString == nil or idString == "" then
+		return
+	end
+	-- read and check all waypoint lists before anything is changed: a cut-off file must not leave a half loaded network
+	local function getWayPointString(name)
+		local value = getXMLString(xmlFile, "AutoDrive.waypoints." .. name)
+		if value == nil or value == "" then
+			value = getXMLString(xmlFile, "AutoDrive." .. AutoDrive.loadedMap .. ".waypoints." .. name)
+		end
+		return value
+	end
+
+	local idTable = string.split(idString, ",")
+	local xString = getWayPointString("x")
+	local yString = getWayPointString("y")
+	local zString = getWayPointString("z")
+	local outString = getWayPointString("out")
+	local incomingString = getWayPointString("incoming")
+	local lists = {{"x", xString}, {"y", yString}, {"z", zString}, {"out", outString}, {"incoming", incomingString}}
+	for _, list in ipairs(lists) do
+		if list[2] == nil then
+			Logging.warning("[AutoDrive] Config file has waypoint ids but no waypoints.%s. The waypoints are not loaded.", list[1])
+			return
+		end
+	end
+	local xTable = string.split(xString, ",")
+	local yTable = string.split(yString, ",")
+	local zTable = string.split(zString, ",")
+	local outCount = #string.split(outString, ";")
+	local incomingCount = #string.split(incomingString, ";")
+	-- empty ids are skipped by the loader below, so only the positions of real ids need values
+	local lastIndex = 0
+	for i, id in ipairs(idTable) do
+		if id ~= "" then
+			lastIndex = i
+			if tonumber(xTable[i]) == nil or tonumber(yTable[i]) == nil or tonumber(zTable[i]) == nil then
+				Logging.warning("[AutoDrive] Config file has no valid x, y, z for waypoint entry %s. The waypoints are not loaded.", i)
+				return
+			end
+		end
+	end
+	if outCount < lastIndex or incomingCount < lastIndex then
+		Logging.warning("[AutoDrive] Config file has %s waypoint entries but only %s out and %s incoming values. The waypoints are not loaded.", lastIndex, outCount, incomingCount)
+		return
+	end
+
+	AutoDrive.ADRouteVersion = getXMLString(xmlFile, "AutoDrive.ADRouteVersion") or "no version defined"
+	AutoDrive.ADRouteAuthor = getXMLString(xmlFile, "AutoDrive.ADRouteAuthor") or "no Author defined"
 
 	-- load Map Markers
 	ADGraphManager:resetMapMarkers()
@@ -152,30 +207,6 @@ function AutoDrive.readFromXML(xmlFile)
 
 	ADGraphManager:resetWayPoints()
 
-	local idTable = string.split(idString, ",")
-
-	local xString = getXMLString(xmlFile, "AutoDrive.waypoints.x")
-	if xString == nil or xString == "" then
-		xString = getXMLString(xmlFile, "AutoDrive." .. AutoDrive.loadedMap .. ".waypoints.x")
-	end
-	local xTable = string.split(xString, ",")
-
-	local yString = getXMLString(xmlFile, "AutoDrive.waypoints.y")
-	if yString == nil or yString == "" then
-		yString = getXMLString(xmlFile, "AutoDrive." .. AutoDrive.loadedMap .. ".waypoints.y")
-	end
-	local yTable = string.split(yString, ",")
-
-	local zString = getXMLString(xmlFile, "AutoDrive.waypoints.z")
-	if zString == nil or zString == "" then
-		zString = getXMLString(xmlFile, "AutoDrive." .. AutoDrive.loadedMap .. ".waypoints.z")
-	end
-	local zTable = string.split(zString, ",")
-
-	local outString = getXMLString(xmlFile, "AutoDrive.waypoints.out")
-	if outString == nil or outString == "" then
-		outString = getXMLString(xmlFile, "AutoDrive." .. AutoDrive.loadedMap .. ".waypoints.out")
-	end
 	local outTable = string.split(outString, ";")
 
 	local outSplitted = {}
@@ -185,11 +216,6 @@ function AutoDrive.readFromXML(xmlFile)
 		if out == nil then
 			outSplitted[i] = {outer}
 		end
-	end
-
-	local incomingString = getXMLString(xmlFile, "AutoDrive.waypoints.incoming")
-	if incomingString == nil or incomingString == "" then
-		incomingString = getXMLString(xmlFile, "AutoDrive." .. AutoDrive.loadedMap .. ".waypoints.incoming")
 	end
 
 	local incomingTable = string.split(incomingString, ";")
@@ -357,6 +383,7 @@ function AutoDrive.saveToXML(xmlFile)
 	end
 
 	saveXMLFile(xmlFile)
+	delete(xmlFile)
 	if g_client == nil then
 		Logging.info("[AD] AutoDrive.saveToXML waypoints: %s", tostring(ADGraphManager:getWayPointsCount()))
 		Logging.info("[AD] AutoDrive.saveToXML markers: %s", tostring(#ADGraphManager:getMapMarkers()))
@@ -529,7 +556,7 @@ function AutoDrive.readLocalSettingsFromXML()
 
 	if fileExists(xmlFileName) then
 		local xmlFile = loadXMLFile("AutoDrive_LocalSettings", xmlFileName)
-        if xmlFile == nil then
+        if xmlFile == nil or xmlFile <= 0 then
             return
         end
 
@@ -548,6 +575,7 @@ function AutoDrive.readLocalSettingsFromXML()
             AutoDrive:setColorAssignment(color, red, green, blue, alpha)
             i = i + 1
         end
+        delete(xmlFile)
     end
 end
 
@@ -572,4 +600,5 @@ function AutoDrive.writeLocalSettingsToXML()
         i = i + 1
     end
     saveXMLFile(xmlFile)
+    delete(xmlFile)
 end
