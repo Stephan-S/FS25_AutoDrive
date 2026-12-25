@@ -39,7 +39,7 @@ end
 function DriveToMode:handleFinishedTask()
     if self.driveToDestinationTask ~= nil then
         self.driveToDestinationTask = nil
-        self.vehicle.ad.taskModule:addTask(StopAndDisableADTask:new(self.vehicle), ADTaskModule.DONT_PROPAGATE)
+        self.vehicle.ad.taskModule:addTask(StopAndDisableADTask:new(self.vehicle, ADTaskModule.DONT_PROPAGATE))
         local target = self.vehicle.ad.stateModule:getFirstMarker().name
         local mapMarker = ADGraphManager:getMapMarkerByWayPointId(self.destinationID)
         if mapMarker ~= nil and mapMarker.name ~= nil then

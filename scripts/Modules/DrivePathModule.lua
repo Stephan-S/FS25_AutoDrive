@@ -75,7 +75,7 @@ function ADDrivePathModule:setPathTo(wayPointId)
 
         AutoDriveMessageEvent.sendMessageOrNotification(self.vehicle, ADMessagesManager.messageTypes.ERROR, "$l10n_AD_Driver_of; %s $l10n_AD_cannot_reach; %s", 5000, self.vehicle.ad.stateModule:getName(), target)
         self.vehicle.ad.taskModule:abortAllTasks()
-        self.vehicle.ad.taskModule:addTask(StopAndDisableADTask:new(self.vehicle))
+        self.vehicle.ad.taskModule:addTask(StopAndDisableADTask:new(self.vehicle, ADTaskModule.DONT_PROPAGATE))
     else
         --skip first wp for a smoother start
         if self.wayPoints[2] ~= nil then
@@ -108,7 +108,7 @@ function ADDrivePathModule:appendPathTo(startWayPointId, wayPointId)
 
         AutoDriveMessageEvent.sendMessageOrNotification(self.vehicle, ADMessagesManager.messageTypes.ERROR, "$l10n_AD_Driver_of; %s $l10n_AD_cannot_reach; %s", 5000, self.vehicle.ad.stateModule:getName(), target)
         self.vehicle.ad.taskModule:abortAllTasks()
-        self.vehicle.ad.taskModule:addTask(StopAndDisableADTask:new(self.vehicle))
+        self.vehicle.ad.taskModule:addTask(StopAndDisableADTask:new(self.vehicle, ADTaskModule.DONT_PROPAGATE))
     else
         --skip first wp for a smoother start
         for _, wp in ipairs(appendWayPoints) do
