@@ -334,7 +334,9 @@ function ADHarvestManager:getClosestIdleUnloader(harvester)
         local distance = AutoDrive.getDistanceBetween(unloader, harvester)
         --local distanceMatch = distance <= ADHarvestManager.MAX_SEARCH_RANGE and AutoDrive.getSetting("findDriver")
         local targetsMatch = unloader.ad.stateModule:getFirstMarker() == harvester.ad.stateModule:getFirstMarker()
-        if targetsMatch then --if distanceMatch or targetsMatch then
+        -- assignToHarvester and driveToUnloader only accept an active unloader that waits to be called
+        local waitsForCall = unloader.ad.stateModule:isActive() and unloader.ad.modes[AutoDrive.MODE_UNLOAD].state == CombineUnloaderMode.STATE_WAIT_TO_BE_CALLED
+        if targetsMatch and waitsForCall then --if distanceMatch or targetsMatch then
             if closestUnloader == nil or distance < closestDistance then
                 closestUnloader = unloader
                 closestDistance = distance
